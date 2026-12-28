@@ -2317,7 +2317,13 @@ static sd_rsp_type_t sd_cmd_SEND_OP_COND(SDState *sd, SDRequest req)
     }
 
     if (sd_is_spi(sd)) {
-        sd->state = sd_ready_state;
+        /*
+         * SPI mode has no CMD2/CMD3 identification phase: once powered
+         * up, the card accepts data transfer commands such as CMD16 and
+         * CMD17 right away.
+         */
+        sd->state = FIELD_EX32(sd->ocr, OCR, CARD_POWER_UP) ?
+                    sd_transfer_state : sd_ready_state;
         return sd_r1;
     } else {
         if (FIELD_EX32(sd->ocr & req.arg, OCR, VDD_VOLTAGE_WINDOW)) {
