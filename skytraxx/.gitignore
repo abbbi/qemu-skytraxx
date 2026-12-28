@@ -1,0 +1,7 @@
+*.skt
+*.skt.tmp
+*.img
+*.img.tmp
+qemu.log
+monitor.sock
+sdcard/

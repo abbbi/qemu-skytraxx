@@ -1,0 +1,15 @@
+/*
+ * QEMU AVR32 CPU parameters
+ *
+ * Copyright (c) 2022-2023 Florian Göhler, Johannes Willbold
+ *
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ */
+
+#ifndef AVR32_CPU_PARAM_H
+#define AVR32_CPU_PARAM_H
+
+#define TARGET_PAGE_BITS 12
+#define TARGET_VIRT_ADDR_SPACE_BITS 32
+
+#endif

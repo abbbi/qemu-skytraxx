@@ -1,0 +1,11 @@
+config AT32UC3A_SOC
+    bool
+    select SSI
+
+config SKYTRAXX2
+    bool
+    default y
+    depends on AVR32
+    select AT32UC3A_SOC
+    select SSI_SD
+    select SD
