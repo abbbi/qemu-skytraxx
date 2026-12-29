@@ -62,18 +62,24 @@ placeholders. Inspect the image with `mdir -/ -i skytraxx/sdcard.img ::`.
 
 The pressure sensor and GPS are emulated, so the firmware shows real
 altitude, vario, clock, satellites, speed and heading, and can be driven
-through a flight. Two headless modes feed the sensors and then try to pull
+through a flight. Two modes feed the sensors and then try to pull
 the recording off the card:
 
     skytraxx/run.sh simulate                 # a synthetic flight
     skytraxx/run.sh replay <flight.igc>      # replay a real IGC file
 
 Both record a complete, signed IGC (header, B-records, G-record) into
-`FLIGHTS/<year>/<month>/<day>/` on the card. Both make a sparse writable copy `skytraxx/flight.img` of `sdcard.img`,
-start QEMU with no display, open two unix sockets (`gps.sock` for NMEA,
-`monitor.sock` for the QEMU monitor), run the feeder script, and finally
-run `scripts/igc_extract.py`, which copies the IGC into this directory. `GROUND_ALT=<m>` sets the take-off altitude
+`FLIGHTS/<year>/<month>/<day>/` on the card. They make a sparse writable
+copy `skytraxx/flight.img` of `sdcard.img`, start QEMU with two unix
+sockets (`gps.sock` for NMEA, `monitor.sock` for the QEMU monitor), run
+the feeder script, and finally run `scripts/igc_extract.py`, which copies
+the IGC into this directory. `GROUND_ALT=<m>` sets the take-off altitude
 for `simulate` (default 400).
+
+While the flight runs, the display is served on VNC `127.0.0.1:5905` and
+`vncviewer` is opened in the background if it is installed, so you can
+watch the vario. Closing the viewer does not stop the flight; reconnect
+any time. `VNCVIEWER=` (empty) serves VNC without opening a viewer.
 
 ### How it works
 

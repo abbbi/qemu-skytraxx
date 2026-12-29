@@ -5,19 +5,23 @@
 #       show the display in a VNC viewer (default).
 #
 #   skytraxx/run.sh simulate [firmware.skt] [extra qemu args...]
-#       headless run that feeds a synthetic flight (GPS + pressure) via
+#       run that feeds a synthetic flight (GPS + pressure) via
 #       skytraxx/scripts/sim.py, then extracts the IGC (scripts/igc_extract.py).
 #
 #   skytraxx/run.sh replay <flight.igc> [firmware.skt] [extra qemu args...]
-#       headless run that replays the values of a real IGC file via
+#       run that replays the values of a real IGC file via
 #       skytraxx/scripts/replay.py, then extracts the recording.
+#
+#   simulate and replay also serve the display on VNC and open the viewer
+#   if one is installed; closing it does not stop the flight. Set
+#   VNCVIEWER= (empty) to only serve VNC without opening a viewer.
 #
 # Without an argument V1.94.skt is used and downloaded from skytraxx.eu if
 # it is missing. Firmware, SD image and log live in this directory.
 #
 # Environment: QEMU (default: ../build/qemu-system-avr32),
 # VNCVIEWER (default: vncviewer), VNC_DISPLAY (default: 5, i.e.
-# 127.0.0.1:5905). Closing the viewer stops QEMU.
+# 127.0.0.1:5905). In the default mode closing the viewer stops QEMU.
 #
 # Keys (in the viewer window):
 #   Enter/Space = OK, Up/Left = up, Down/Right = down, Esc/Backspace = back,
@@ -139,12 +143,13 @@ if [ -n "$MODE" ]; then
         -drive if=sd,format=raw,file="$FLIGHT" \
         -chardev socket,id=gps,path="$DIR/gps.sock",server=on,wait=off \
         -serial chardev:gps -serial null -serial null -serial null \
-        -display none \
+        -display none -vnc 127.0.0.1:"$VNC_DISPLAY" \
         -monitor unix:"$DIR/monitor.sock",server,nowait \
         -d guest_errors -D qemu.log \
         "$@" &
     QEMU_PID=$!
-    trap 'kill $QEMU_PID 2>/dev/null; wait $QEMU_PID 2>/dev/null' EXIT INT TERM
+    VIEWER_PID=
+    trap 'kill $QEMU_PID $VIEWER_PID 2>/dev/null; wait $QEMU_PID 2>/dev/null' EXIT INT TERM
 
     i=0
     until [ -S "$DIR/gps.sock" ] && [ -S "$DIR/monitor.sock" ]; do
@@ -152,6 +157,18 @@ if [ -n "$MODE" ]; then
         i=$((i + 1)); [ $i -gt 100 ] && { echo "QEMU sockets did not appear" >&2; exit 1; }
         sleep 0.1
     done
+
+    # watch the vario while it flies; the viewer is optional
+    echo "display on VNC 127.0.0.1:$VNC_PORT"
+    if [ -n "$VNCVIEWER" ] && command -v "$VNCVIEWER" >/dev/null 2>&1; then
+        i=0
+        until (echo > /dev/tcp/127.0.0.1/$VNC_PORT) 2>/dev/null; do
+            i=$((i + 1)); [ $i -gt 100 ] && break
+            sleep 0.1
+        done
+        "$VNCVIEWER" 127.0.0.1:"$VNC_DISPLAY" >/dev/null 2>&1 &
+        VIEWER_PID=$!
+    fi
 
     if [ "$MODE" = replay ]; then
         echo "replaying $REPLAY_IGC (real time -- a full flight takes as long"
