@@ -68,6 +68,15 @@ the recording off the card:
     skytraxx/run.sh simulate                 # a synthetic flight
     skytraxx/run.sh replay <flight.igc>      # replay a real IGC file
 
+Options for the feeder script go right after the mode (or the IGC file),
+before an optional firmware file and extra QEMU arguments; a lone `--`
+ends them:
+
+    skytraxx/run.sh replay flight.igc --skip 300 --limit 600
+    skytraxx/run.sh simulate --scale 0.4 --land-hold 60
+
+See `scripts/replay.py --help` and `scripts/sim.py --help`.
+
 Both record a complete, signed IGC (header, B-records, G-record) into
 `FLIGHTS/<year>/<month>/<day>/` on the card. They make a sparse writable
 copy `skytraxx/flight.img` of `sdcard.img`, start QEMU with two unix

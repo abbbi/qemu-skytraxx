@@ -4,13 +4,19 @@
 #   skytraxx/run.sh [firmware.skt] [extra qemu args...]
 #       show the display in a VNC viewer (default).
 #
-#   skytraxx/run.sh simulate [firmware.skt] [extra qemu args...]
+#   skytraxx/run.sh simulate [sim.py options] [firmware.skt] [extra qemu args...]
 #       run that feeds a synthetic flight (GPS + pressure) via
 #       skytraxx/scripts/sim.py, then extracts the IGC (scripts/igc_extract.py).
 #
-#   skytraxx/run.sh replay <flight.igc> [firmware.skt] [extra qemu args...]
+#   skytraxx/run.sh replay <flight.igc> [replay.py options] [firmware.skt]
+#                   [extra qemu args...]
 #       run that replays the values of a real IGC file via
 #       skytraxx/scripts/replay.py, then extracts the recording.
+#
+#   The script options are the "--name value" / "--name=value" arguments
+#   right after the mode (or the IGC), e.g.
+#       run.sh replay flight.igc --skip 300 --limit 600
+#   A lone "--" ends them. See scripts/replay.py --help / sim.py --help.
 #
 #   simulate and replay also serve the display on VNC and open the viewer
 #   if one is installed; closing it does not stop the flight. Set
@@ -43,7 +49,7 @@ QEMU=${QEMU:-../build/qemu-system-avr32}
 FW=V1.94.skt
 FW_URL=https://www.skytraxx.eu/skytraxx20/V1.94.skt
 SD=sdcard.img
-VNCVIEWER=${VNCVIEWER:-vncviewer}
+VNCVIEWER=${VNCVIEWER-vncviewer}
 VNC_DISPLAY=${VNC_DISPLAY:-5}
 VNC_PORT=$((5900 + VNC_DISPLAY))
 
@@ -53,6 +59,19 @@ REPLAY_IGC=
 if [ "$MODE" = replay ]; then
     REPLAY_IGC=$1; shift
     [ -f "$REPLAY_IGC" ] || { echo "replay needs an existing .igc file" >&2; exit 1; }
+fi
+# options for the feeder script (replay.py / sim.py)
+FEED_ARGS=()
+if [ -n "$MODE" ]; then
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --) shift; break;;
+            --*=*) FEED_ARGS+=("$1"); shift;;
+            --*) [ $# -ge 2 ] || { echo "option $1 needs a value" >&2; exit 1; }
+                 FEED_ARGS+=("$1" "$2"); shift 2;;
+            *) break;;
+        esac
+    done
 fi
 case "$1" in *.skt|*.bin) FW=$1; shift;; esac
 
@@ -132,7 +151,7 @@ if [ -n "$MODE" ]; then
     # Start the pressure sensor at the right altitude so there is no startup
     # vario spike. SKY_BARO_CENTER is the raw AD7799 code for that altitude.
     if [ "$MODE" = replay ]; then
-        CENTER=$(python3 -I "$SCRIPTS/replay.py" "$REPLAY_IGC" --print-center)
+        CENTER=$(python3 -I "$SCRIPTS/replay.py" "$REPLAY_IGC" "${FEED_ARGS[@]}" --print-center)
     else
         CENTER=$(python3 -I -c "import sys; sys.path.insert(0, '$SCRIPTS'); import replay; print(replay.code_for_alt($GROUND_ALT))")
     fi
@@ -174,12 +193,12 @@ if [ -n "$MODE" ]; then
         echo "replaying $REPLAY_IGC (real time -- a full flight takes as long"
         echo "as the original) ..."
         python3 -I "$SCRIPTS/replay.py" "$REPLAY_IGC" \
-            --gps "$DIR/gps.sock" --monitor "$DIR/monitor.sock"
+            --gps "$DIR/gps.sock" --monitor "$DIR/monitor.sock" "${FEED_ARGS[@]}"
     else
         echo "simulating a flight ..."
         python3 -I "$SCRIPTS/sim.py" \
             --gps "$DIR/gps.sock" --monitor "$DIR/monitor.sock" \
-            --ground-alt "$GROUND_ALT"
+            --ground-alt "$GROUND_ALT" "${FEED_ARGS[@]}"
     fi
 
     echo

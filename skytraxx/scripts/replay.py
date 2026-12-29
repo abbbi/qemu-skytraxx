@@ -91,7 +91,7 @@ def main():
     ap.add_argument("igc")
     ap.add_argument("--gps")
     ap.add_argument("--monitor")
-    ap.add_argument("--boot-wait", type=float, default=16.0)
+    ap.add_argument("--boot-wait", type=float, default=10.0)
     ap.add_argument("--speedup", type=float, default=1.0,
                     help="wall seconds per flight second (1=real time)")
     ap.add_argument("--stride", type=int, default=1,

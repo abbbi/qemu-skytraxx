@@ -42,7 +42,7 @@ def main():
     ap.add_argument("--lon", type=float, default=7.8712)
     ap.add_argument("--ground-alt", type=float, default=400.0)
     ap.add_argument("--sats", type=int, default=11)
-    ap.add_argument("--boot-wait", type=float, default=16.0)
+    ap.add_argument("--boot-wait", type=float, default=10.0)
     ap.add_argument("--speedup", type=float, default=1.0,
                     help="wall-clock seconds per flight second (<1 = faster)")
     ap.add_argument("--scale", type=float, default=1.0,
