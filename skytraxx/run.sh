@@ -12,11 +12,6 @@
 #       headless run that replays the values of a real IGC file via
 #       skytraxx/scripts/replay.py, then extracts the recording.
 #
-# NOTE: recording is not yet usable end-to-end -- the firmware hangs after
-# the first recorded IGC sector (~13 B-records); see README "Known issues".
-# The simulate/replay modes still exercise the sensors and leave the
-# partially recorded B-records on skytraxx/flight.img for inspection.
-#
 # Without an argument V1.94.skt is used and downloaded from skytraxx.eu if
 # it is missing. Firmware, SD image and log live in this directory.
 #

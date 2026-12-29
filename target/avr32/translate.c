@@ -1261,8 +1261,9 @@ static bool trans_LDub_f1(DisasContext *ctx, arg_LDub_f1 *a){
 }
 
 static bool trans_LDub_f2(DisasContext *ctx, arg_LDub_f2 *a){
-    tcg_gen_qemu_ld_tl(cpu_r[a->rd], cpu_r[a->rp], 0x0, MO_UB);
+    /* ld.ub Rd, --Rp: pre-decrement, then load */
     tcg_gen_subi_i32(cpu_r[a->rp], cpu_r[a->rp], 0x1);
+    tcg_gen_qemu_ld_tl(cpu_r[a->rd], cpu_r[a->rp], 0x0, MO_UB);
 
     ctx->base.pc_next += 2;
     return true;

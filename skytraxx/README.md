@@ -68,10 +68,11 @@ the recording off the card:
     skytraxx/run.sh simulate                 # a synthetic flight
     skytraxx/run.sh replay <flight.igc>      # replay a real IGC file
 
-Both make a sparse writable copy `skytraxx/flight.img` of `sdcard.img`,
+Both record a complete, signed IGC (header, B-records, G-record) into
+`FLIGHTS/<year>/<month>/<day>/` on the card. Both make a sparse writable copy `skytraxx/flight.img` of `sdcard.img`,
 start QEMU with no display, open two unix sockets (`gps.sock` for NMEA,
 `monitor.sock` for the QEMU monitor), run the feeder script, and finally
-run `scripts/igc_extract.py`. `GROUND_ALT=<m>` sets the take-off altitude
+run `scripts/igc_extract.py`, which copies the IGC into this directory. `GROUND_ALT=<m>` sets the take-off altitude
 for `simulate` (default 400).
 
 ### How it works
@@ -116,33 +117,6 @@ sensor on SPI0, and GPS NMEA on USART0. Other peripherals (USB, TWI, audio
 ABDAC, PWM, PDCA DMA, RTC, ...) are register stubs.
 
 ## Known issues
-
-- **Flight recording hangs after the first IGC sector (open).** The firmware
-  starts recording (it writes real IGC B-records — position, pressure and GPS
-  altitude — into the file's data clusters), but after the first 512-byte
-  data block is flushed, i.e. after exactly ~13 B-records (~12 s of flight),
-  it hangs. The clock, GPS and altitude freeze while the display keeps
-  redrawing, and the IGC is never closed, so its directory entry stays 0 bytes
-  and no header or G-record (signature) is written. Reproducible and
-  data-independent — both `simulate` and `replay` hang at the same point.
-
-  What was ruled out: it is not the GPS baud rate (a stationary feed runs for
-  minutes), not the stubbed PDCA/ABDAC/PWM/RTC (none are touched during the
-  flight), and not SD write-busy (the `ssi-sd` model signals "ready"
-  correctly). The CPU spins in a tight loop at guest PC `0x80035854`, inside a
-  decimal-to-ASCII digit/carry formatting routine (function at `0x80035834`):
-  an index register runs off into negative values and the loop never reaches
-  its end condition. This is triggered by the first-sector-flush / recording
-  path. `scripts/igc_extract.py` therefore falls back to scraping the raw
-  B-records that are already on the card.
-
-  Next steps for debugging: disassemble the AVR32 function at `0x80035834`
-  with proper tooling (e.g. Ghidra's AVR32 processor module or the Atmel
-  avr32 binutils) to find the loop's exact termination condition and what
-  value makes the index go negative; find its caller (a relative `rcall` from
-  nearby) to learn which value/buffer it formats at the flush; and check what
-  the firmware reads back from the SPI SD controller (`hw/avr32/uc3a_spi.c`)
-  during the 512-byte write burst.
 
 - Text from the two display layers can overlap; the layer combination of
   the RA8806 is not modelled exactly.
