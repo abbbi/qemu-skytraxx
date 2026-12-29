@@ -1,6 +1,21 @@
 #!/bin/bash
-# Run the Skytraxx 2.0 firmware in QEMU and show the display in a VNC viewer.
+# Run the Skytraxx 2.0 firmware in QEMU.
+#
 #   skytraxx/run.sh [firmware.skt] [extra qemu args...]
+#       show the display in a VNC viewer (default).
+#
+#   skytraxx/run.sh simulate [firmware.skt] [extra qemu args...]
+#       headless run that feeds a synthetic flight (GPS + pressure) via
+#       skytraxx/scripts/sim.py, then extracts the IGC (scripts/igc_extract.py).
+#
+#   skytraxx/run.sh replay <flight.igc> [firmware.skt] [extra qemu args...]
+#       headless run that replays the values of a real IGC file via
+#       skytraxx/scripts/replay.py, then extracts the recording.
+#
+# NOTE: recording is not yet usable end-to-end -- the firmware hangs after
+# the first recorded IGC sector (~13 B-records); see README "Known issues".
+# The simulate/replay modes still exercise the sensors and leave the
+# partially recorded B-records on skytraxx/flight.img for inspection.
 #
 # Without an argument V1.94.skt is used and downloaded from skytraxx.eu if
 # it is missing. Firmware, SD image and log live in this directory.
@@ -33,6 +48,13 @@ VNCVIEWER=${VNCVIEWER:-vncviewer}
 VNC_DISPLAY=${VNC_DISPLAY:-5}
 VNC_PORT=$((5900 + VNC_DISPLAY))
 
+MODE=
+case "$1" in simulate|replay) MODE=$1; shift;; esac
+REPLAY_IGC=
+if [ "$MODE" = replay ]; then
+    REPLAY_IGC=$1; shift
+    [ -f "$REPLAY_IGC" ] || { echo "replay needs an existing .igc file" >&2; exit 1; }
+fi
 case "$1" in *.skt|*.bin) FW=$1; shift;; esac
 
 if [ ! -x "$QEMU" ]; then
@@ -47,7 +69,7 @@ for tool in mkfs.fat mmd mcopy; do
     fi
 done
 MKFS=$(command -v mkfs.fat || echo /sbin/mkfs.fat)
-if ! command -v "$VNCVIEWER" >/dev/null 2>&1; then
+if [ -z "$MODE" ] && ! command -v "$VNCVIEWER" >/dev/null 2>&1; then
     echo "VNC viewer '$VNCVIEWER' not found (set VNCVIEWER=...)" >&2
     exit 1
 fi
@@ -95,6 +117,63 @@ if [ ! -f "$SD" ]; then
     fi
     mv "$SD.tmp" "$SD"
     echo "created $SD"
+fi
+
+# ---------------------------------------------------------------------------
+# Headless simulate / replay modes: feed the sensors, then extract the record.
+# ---------------------------------------------------------------------------
+if [ -n "$MODE" ]; then
+    SCRIPTS="$DIR/scripts"
+    FLIGHT="$DIR/flight.img"
+    GROUND_ALT=${GROUND_ALT:-400}
+    echo "preparing writable flight image $FLIGHT (sparse copy of $SD)"
+    cp --sparse=always "$SD" "$FLIGHT"
+    rm -f "$DIR/gps.sock" "$DIR/monitor.sock"
+
+    # Start the pressure sensor at the right altitude so there is no startup
+    # vario spike. SKY_BARO_CENTER is the raw AD7799 code for that altitude.
+    if [ "$MODE" = replay ]; then
+        CENTER=$(python3 -I "$SCRIPTS/replay.py" "$REPLAY_IGC" --print-center)
+    else
+        CENTER=$(python3 -I -c "import sys; sys.path.insert(0, '$SCRIPTS'); import replay; print(replay.code_for_alt($GROUND_ALT))")
+    fi
+
+    SKY_BARO_AMP=0 SKY_BARO_CENTER="$CENTER" "$QEMU" \
+        -M skytraxx2 \
+        -bios "$FW" \
+        -drive if=sd,format=raw,file="$FLIGHT" \
+        -chardev socket,id=gps,path="$DIR/gps.sock",server=on,wait=off \
+        -serial chardev:gps -serial null -serial null -serial null \
+        -display none \
+        -monitor unix:"$DIR/monitor.sock",server,nowait \
+        -d guest_errors -D qemu.log \
+        "$@" &
+    QEMU_PID=$!
+    trap 'kill $QEMU_PID 2>/dev/null; wait $QEMU_PID 2>/dev/null' EXIT INT TERM
+
+    i=0
+    until [ -S "$DIR/gps.sock" ] && [ -S "$DIR/monitor.sock" ]; do
+        kill -0 $QEMU_PID 2>/dev/null || { echo "QEMU exited" >&2; exit 1; }
+        i=$((i + 1)); [ $i -gt 100 ] && { echo "QEMU sockets did not appear" >&2; exit 1; }
+        sleep 0.1
+    done
+
+    if [ "$MODE" = replay ]; then
+        echo "replaying $REPLAY_IGC (real time -- a full flight takes as long"
+        echo "as the original) ..."
+        python3 -I "$SCRIPTS/replay.py" "$REPLAY_IGC" \
+            --gps "$DIR/gps.sock" --monitor "$DIR/monitor.sock"
+    else
+        echo "simulating a flight ..."
+        python3 -I "$SCRIPTS/sim.py" \
+            --gps "$DIR/gps.sock" --monitor "$DIR/monitor.sock" \
+            --ground-alt "$GROUND_ALT"
+    fi
+
+    echo
+    echo "extracting the recording from $FLIGHT ..."
+    python3 -I "$SCRIPTS/igc_extract.py" "$FLIGHT" --out "$DIR" || true
+    exit 0
 fi
 
 "$QEMU" \
