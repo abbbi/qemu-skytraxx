@@ -11,6 +11,6 @@ avr32_ss.add(when: 'CONFIG_AT32UC3A_SOC', if_true: files(
   'uc3a_tc.c',
   'uc3a_usart.c',
 ))
-avr32_ss.add(when: 'CONFIG_SKYTRAXX2', if_true: [files('skytraxx2.c', 'ra8806.c'), zlib, pixman])
+avr32_ss.add(when: 'CONFIG_SKYTRAXX2', if_true: [files('skytraxx2.c', 'ra8806.c', 'skytraxx_baro.c'), zlib, pixman])
 
 hw_arch += {'avr32': avr32_ss}

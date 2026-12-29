@@ -233,4 +233,7 @@ struct UC3ASocState {
 /* INTC input for a peripheral interrupt */
 qemu_irq uc3a_soc_irq(UC3ASocState *s, int grp, int line);
 
+/* Pressure sensor (skytraxx_baro.c): set the 24-bit ADC data code */
+void skytraxx_baro_set_code(DeviceState *dev, uint32_t code);
+
 #endif /* HW_AVR32_UC3A_H */

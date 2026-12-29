@@ -45,6 +45,7 @@ struct Skytraxx2MachineState {
     MachineState parent_obj;
     UC3ASocState soc;
     DeviceState *lcd;
+    DeviceState *baro;
     QEMUTimer *power_key_timer;
     uint32_t power_hold_ms;
     bool power_key_down;
@@ -63,6 +64,10 @@ OBJECT_DECLARE_SIMPLE_TYPE(Skytraxx2MachineState, SKYTRAXX2_MACHINE)
 /* microSD card in SPI mode on SPI1, chip select NPCS1 */
 #define SKY_SD_SPI 1
 #define SKY_SD_CS  1
+
+/* pressure sensor (AD7799) on SPI0, chip select NPCS0 */
+#define SKY_BARO_SPI 0
+#define SKY_BARO_CS  0
 
 #define SKY_PIN_CHARGER 2       /* PA02: low while a charger is connected */
 
@@ -259,6 +264,34 @@ static void skytraxx2_init(MachineState *machine)
         sysbus_connect_irq(SYS_BUS_DEVICE(&sms->soc.spi[SKY_SD_SPI]),
                            1 + SKY_SD_CS,
                            qdev_get_gpio_in_named(sddev, SSI_GPIO_CS, 0));
+    }
+
+    /* pressure sensor: AD7799 on SPI0, chip select NPCS0 */
+    {
+        SSIBus *bus = (SSIBus *)qdev_get_child_bus(
+                          DEVICE(&sms->soc.spi[SKY_BARO_SPI]), "spi");
+        DeviceState *baro = qdev_new("skytraxx-baro");
+        const char *e;
+
+        sms->baro = baro;
+        /* stable QOM path /machine/baro for runtime control (qom-set code) */
+        object_property_add_child(OBJECT(machine), "baro", OBJECT(baro));
+        if ((e = getenv("SKY_BARO_CODE"))) {
+            qdev_prop_set_uint32(baro, "code", strtoul(e, NULL, 0));
+        }
+        if ((e = getenv("SKY_BARO_CENTER"))) {
+            qdev_prop_set_uint32(baro, "center", strtoul(e, NULL, 0));
+        }
+        if ((e = getenv("SKY_BARO_AMP"))) {
+            qdev_prop_set_uint32(baro, "amplitude", strtoul(e, NULL, 0));
+        }
+        if ((e = getenv("SKY_BARO_PERIOD"))) {
+            qdev_prop_set_uint32(baro, "period-ms", strtoul(e, NULL, 0));
+        }
+        qdev_realize_and_unref(baro, BUS(bus), &error_fatal);
+        sysbus_connect_irq(SYS_BUS_DEVICE(&sms->soc.spi[SKY_BARO_SPI]),
+                           1 + SKY_BARO_CS,
+                           qdev_get_gpio_in_named(baro, SSI_GPIO_CS, 0));
     }
 
     /* PA02 high: no charger connected, boot normally instead of charge mode */
